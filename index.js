@@ -1,7 +1,8 @@
 var Service, Characteristic;
 const packageJson = require("./package.json");
-const request = require("request");
-const jp = require("jsonpath");
+const http = require("http");
+const https = require("https");
+const { JSONPath } = require("jsonpath-plus");
 
 module.exports = function (homebridge) {
     Service = homebridge.hap.Service;
@@ -72,18 +73,29 @@ GarageDoorOpener.prototype = {
     },
 
     _httpRequest: function (url, body, method, callback) {
-        request({
-            url: url,
-            body: body,
+        const client = url.startsWith("https:") ? https : http;
+        const req = client.request(url, {
             method: this.http_method,
             timeout: this.timeout,
             rejectUnauthorized: false,
-            auth: this.auth,
-        },
-            function (error, response, body) {
-                callback(error, response, body);
-            }
-        );
+            auth: this.auth ? this.auth.user + ":" + this.auth.pass : undefined,
+        }, (response) => {
+            let responseBody = "";
+            response.setEncoding("utf8");
+            response.on("data", (chunk) => {
+                responseBody += chunk;
+            });
+            response.on("end", () => {
+                callback(null, response, responseBody);
+            });
+        });
+        req.on("timeout", () => {
+            req.destroy(new Error("Request to " + url + " timed out after " + this.timeout + " ms"));
+        });
+        req.on("error", (error) => {
+            callback(error);
+        });
+        req.end(body);
     },
 
     _fetchStatus: function (callback) {
@@ -104,15 +116,12 @@ GarageDoorOpener.prototype = {
                     let statusValue = 0;
 
                     if (this.statusKey) {
-                        var originalStatusValue = jp
-                            .query(
-                                typeof responseBody === "string" ?
-                                    JSON.parse(responseBody) :
-                                    responseBody,
-                                this.statusKey,
-                                1
-                            )
-                            .pop();
+                        var originalStatusValue = JSONPath({
+                            path: this.statusKey,
+                            json: typeof responseBody === "string" ?
+                                JSON.parse(responseBody) :
+                                responseBody,
+                        })[0];
 
                         if (new RegExp(this.statusValueOpen).test(originalStatusValue)) {
                             statusValue = 0;

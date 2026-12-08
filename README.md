@@ -62,22 +62,22 @@ NOTE: Don't forget to update `shelly_ip` to the IP address of your Shelly relay.
 
 ### Optional fields
 
-| Key                  | Description                                                                                                                                                                 | Default             |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `openTime`           | Time (in seconds) to simulate your garage opening                                                                                                                           | `10`                |
-| `closeTime`          | Time (in seconds) to simulate your garage closing                                                                                                                           | `10`                |
-| `autoLock`           | Whether your garage should auto-close after being opened                                                                                                                    | `false`             |
-| `autoLockDelay`      | Time (in seconds) until your garage will automatically close (if enabled)                                                                                                   | `20`                |
-| `switchOff`          | Closes the garage immediately without animation. For IR remote control use.                                                                                                 | `false`             |
-| `switchOffDelay`     | Time (in seconds) until your garage will automatically close without animation (if enabled)                                                                                 | `2`                 |
-| `polling`            | Whether the state should be polled at intervals                                                                                                                             | `false`             |
-| `pollInterval`       | Time (in seconds) between device polls (if `polling` is enabled)                                                                                                            | `120`               |
-| `statusURL`          | URL to retrieve state on poll (if `statusField*` options are not set, expects HTTP response body to be `0` or `1`)                                                          | N/A                 |
-| `statusKey`          | [JSONPath](https://www.npmjs.com/package/jsonpath) that identifies the property that contains the status of the door (e.g. `$.inputs[0].input` is the default for Shelly 1) | `$.inputs[0].input` |
-| `statusValueOpen`    | Regex that will match the `open` state of the relay status (e.g. `open`)                                                                                                    | `0`                 |
-| `statusValueClosed`  | Regex that will match the `closed` state of the relay status (e.g. `closed`)                                                                                                | `1`                 |
-| `statusValueOpening` | Regex that will match the `opening` state of the relay status (e.g. `opening`)                                                                                              | `2`                 |
-| `statusValueClosing` | Regex that will match the `closing` state of the relay status (e.g. `closing`)                                                                                              | `3`                 |
+| Key                  | Description                                                                                                                                                                      | Default             |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `openTime`           | Time (in seconds) to simulate your garage opening                                                                                                                                | `10`                |
+| `closeTime`          | Time (in seconds) to simulate your garage closing                                                                                                                                | `10`                |
+| `autoLock`           | Whether your garage should auto-close after being opened                                                                                                                         | `false`             |
+| `autoLockDelay`      | Time (in seconds) until your garage will automatically close (if enabled)                                                                                                        | `20`                |
+| `switchOff`          | Closes the garage immediately without animation. For IR remote control use.                                                                                                      | `false`             |
+| `switchOffDelay`     | Time (in seconds) until your garage will automatically close without animation (if enabled)                                                                                      | `2`                 |
+| `polling`            | Whether the state should be polled at intervals                                                                                                                                  | `false`             |
+| `pollInterval`       | Time (in seconds) between device polls (if `polling` is enabled)                                                                                                                 | `120`               |
+| `statusURL`          | URL to retrieve state on poll (if `statusField*` options are not set, expects HTTP response body to be `0` or `1`)                                                               | N/A                 |
+| `statusKey`          | [JSONPath](https://www.npmjs.com/package/jsonpath-plus) that identifies the property that contains the status of the door (e.g. `$.inputs[0].input` is the default for Shelly 1) | `$.inputs[0].input` |
+| `statusValueOpen`    | Regex that will match the `open` state of the relay status (e.g. `open`)                                                                                                         | `0`                 |
+| `statusValueClosed`  | Regex that will match the `closed` state of the relay status (e.g. `closed`)                                                                                                     | `1`                 |
+| `statusValueOpening` | Regex that will match the `opening` state of the relay status (e.g. `opening`)                                                                                                   | `2`                 |
+| `statusValueClosing` | Regex that will match the `closing` state of the relay status (e.g. `closing`)                                                                                                   | `3`                 |
 
 ### Additional options
 
