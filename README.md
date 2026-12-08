@@ -78,6 +78,7 @@ NOTE: Don't forget to update `shelly_ip` to the IP address of your Shelly relay.
 | `statusValueClosed`  | Regex that will match the `closed` state of the relay status (e.g. `closed`)                                                                                                     | `1`                 |
 | `statusValueOpening` | Regex that will match the `opening` state of the relay status (e.g. `opening`)                                                                                                   | `2`                 |
 | `statusValueClosing` | Regex that will match the `closing` state of the relay status (e.g. `closing`)                                                                                                   | `3`                 |
+| `stopDetection`      | For step-by-step (E1-style) boards: a close command sent within `openTime` of an open command shows _Stopped_ instead of _Closing_. See [Stop detection](#stop-detection)        | `false`             |
 
 ### Additional options
 
@@ -101,6 +102,54 @@ NOTE: Don't forget to update `shelly_ip` to the IP address of your Shelly relay.
 | `1`   | Closed      |
 | `2`   | Opening     |
 | `3`   | Closing     |
+| `4`   | Stopped     |
+
+## Stop detection
+
+Many swing-gate boards in step-by-step mode (e.g. FAAC E1 logic) use a single input, and a pulse does different things depending on what the gate is doing:
+
+| Gate state | Pulse does        |
+| ---------- | ----------------- |
+| Closed     | Opens             |
+| Open       | Closes            |
+| Opening    | Stops             |
+| Closing    | Reverses (opens)  |
+| Stopped    | Closes            |
+
+Without stop detection, tapping the tile while the gate is opening shows _Closing_ for `closeTime` seconds even though the gate actually stopped. With `"stopDetection": true`, a close command sent less than `openTime` seconds after an open command still sends the pulse, but:
+
+- the door is shown as _Stopped_ and the target goes back to _Open_, so the next tap sends a close command (which is what the board does next);
+- polling keeps showing _Stopped_ while the sensor reports open, and switches to _Closed_ once the sensor reports closed.
+
+The plugin can only see commands sent through HomeKit. If the gate is opened with a remote, a tap during that opening is treated as a normal close.
+
+### Trying it without a gate
+
+`scripts/mock-shelly.js` is a dev-only mock of a Shelly Gen2+ relay driving an E1-style gate, with a BTHome door sensor (`id=201`) that reads open whenever the gate is not fully closed:
+
+```sh
+PORT=8080 TRAVEL_TIME=20 node scripts/mock-shelly.js
+```
+
+Point an accessory at it from a local Homebridge:
+
+```json
+{
+    "accessory": "GarageDoorOpener",
+    "name": "Mock gate",
+    "openURL": "http://127.0.0.1:8080/rpc/Switch.Set?id=0&on=true",
+    "closeURL": "http://127.0.0.1:8080/rpc/Switch.Set?id=0&on=true",
+    "openTime": 20,
+    "closeTime": 20,
+    "polling": true,
+    "pollInterval": 5,
+    "statusURL": "http://127.0.0.1:8080/rpc/BTHomeSensor.GetStatus?id=201",
+    "statusKey": "$.value",
+    "statusValueOpen": "true",
+    "statusValueClosed": "false",
+    "stopDetection": true
+}
+```
 
 ## Wiring
 

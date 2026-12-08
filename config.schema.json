@@ -79,6 +79,12 @@
                 "default": 20,
                 "description": "Time (in seconds) until your garage will automatically close (if enabled)"
             },
+            "stopDetection": {
+                "title": "Stop detection",
+                "type": "boolean",
+                "default": false,
+                "description": "For step-by-step (E1-style) boards: a close command sent within `openTime` of an open command shows the door as Stopped instead of Closing."
+            },
             "polling": {
                 "title": "Poll state",
                 "type": "boolean",
