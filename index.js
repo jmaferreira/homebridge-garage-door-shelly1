@@ -1,7 +1,8 @@
 var Service, Characteristic;
 const packageJson = require("./package.json");
-const request = require("request");
-const jp = require("jsonpath");
+const http = require("http");
+const https = require("https");
+const { JSONPath } = require("jsonpath-plus");
 
 module.exports = function (homebridge) {
     Service = homebridge.hap.Service;
@@ -30,6 +31,10 @@ function GarageDoorOpener(log, config) {
 
     this.autoLock = config.autoLock || false;
     this.autoLockDelay = config.autoLockDelay || 20;
+
+    this.stopDetection = config.stopDetection || false;
+    this.lastOpenCommand = 0;
+    this.isStopped = false;
 
     this.manufacturer = config.manufacturer || packageJson.author.name;
     this.serial = config.serial || packageJson.version;
@@ -72,18 +77,29 @@ GarageDoorOpener.prototype = {
     },
 
     _httpRequest: function (url, body, method, callback) {
-        request({
-            url: url,
-            body: body,
+        const client = url.startsWith("https:") ? https : http;
+        const req = client.request(url, {
             method: this.http_method,
             timeout: this.timeout,
             rejectUnauthorized: false,
-            auth: this.auth,
-        },
-            function (error, response, body) {
-                callback(error, response, body);
-            }
-        );
+            auth: this.auth ? this.auth.user + ":" + this.auth.pass : undefined,
+        }, (response) => {
+            let responseBody = "";
+            response.setEncoding("utf8");
+            response.on("data", (chunk) => {
+                responseBody += chunk;
+            });
+            response.on("end", () => {
+                callback(null, response, responseBody);
+            });
+        });
+        req.on("timeout", () => {
+            req.destroy(new Error("Request to " + url + " timed out after " + this.timeout + " ms"));
+        });
+        req.on("error", (error) => {
+            callback(error);
+        });
+        req.end(body);
     },
 
     _fetchStatus: function (callback) {
@@ -104,15 +120,12 @@ GarageDoorOpener.prototype = {
                     let statusValue = 0;
 
                     if (this.statusKey) {
-                        var originalStatusValue = jp
-                            .query(
-                                typeof responseBody === "string" ?
-                                    JSON.parse(responseBody) :
-                                    responseBody,
-                                this.statusKey,
-                                1
-                            )
-                            .pop();
+                        var originalStatusValue = JSONPath({
+                            path: this.statusKey,
+                            json: typeof responseBody === "string" ?
+                                JSON.parse(responseBody) :
+                                responseBody,
+                        })[0];
 
                         if (new RegExp(this.statusValueOpen).test(originalStatusValue)) {
                             statusValue = 0;
@@ -156,9 +169,13 @@ GarageDoorOpener.prototype = {
                     .updateValue(new Error("Polling failed"));
                 callback(error);
             } else {
+                // A stopped gate reads as open, so keep Stopped until the sensor reports something else
+                if (statusValue !== 0) {
+                    this.isStopped = false;
+                }
                 this.service
                     .getCharacteristic(Characteristic.CurrentDoorState)
-                    .updateValue(statusValue);
+                    .updateValue(this.isStopped ? 4 : statusValue);
                 this.service
                     .getCharacteristic(Characteristic.TargetDoorState)
                     .updateValue(statusValue);
@@ -177,6 +194,10 @@ GarageDoorOpener.prototype = {
 
         this.log.debug("Setting targetDoorState to %s", value);
 
+        // Step-by-step boards stop, rather than close, when pulsed while still opening
+        const isStop = this.stopDetection && value === 1 &&
+            Date.now() - this.lastOpenCommand < this.openTime * 1000;
+
         if (value === 1) {
             url = this.closeURL;
         } else {
@@ -192,11 +213,16 @@ GarageDoorOpener.prototype = {
                     this.log.warn("Error setting targetDoorState: %s", error.message);
                     callback(error);
                 } else {
-                    if (value === 1) {
+                    this.isStopped = false;
+                    if (isStop) {
+                        this.log("Stopped while opening");
+                        this.stopOpening();
+                    } else if (value === 1) {
                         this.log("Started closing");
                         this.simulateClose();
                     } else {
                         this.log("Started opening");
+                        this.lastOpenCommand = Date.now();
                         if (this.switchOff) {
                             this.switchOffFunction();
                         }
@@ -219,7 +245,7 @@ GarageDoorOpener.prototype = {
 
         const pollingTimer = setInterval(() => {
             this._fetchStatus((err, value) => {
-                if (!err && value === 0) { // Open
+                if (!err && value === 0 && !this.isStopped) { // Open
                     this.log("Detected Open state early");
                     clearInterval(pollingTimer);
                     clearTimeout(timeoutTimer);
@@ -240,6 +266,26 @@ GarageDoorOpener.prototype = {
                 this.log("Finished opening (timeout)");
             });
         }, this.openTime * 1000);
+
+        this.openPollingTimer = pollingTimer;
+        this.openTimeoutTimer = timeoutTimer;
+    },
+
+    stopOpening: function () {
+        clearInterval(this.openPollingTimer);
+        clearTimeout(this.openTimeoutTimer);
+        this.isMoving = false;
+        this.isStopped = true;
+        this.lastOpenCommand = 0;
+        this.service
+            .getCharacteristic(Characteristic.CurrentDoorState)
+            .updateValue(4);
+        // Deferred so it lands after HomeKit applies the Closed target that triggered the stop
+        setImmediate(() => {
+            this.service
+                .getCharacteristic(Characteristic.TargetDoorState)
+                .updateValue(0);
+        });
     },
 
     simulateClose: function () {
